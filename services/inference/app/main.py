@@ -1,14 +1,17 @@
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException
 
+from app.cache import PredictionCache
 from app.model_loader import ModelBundle, load_bundle
 from app.schemas import Prediction, Transaction
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    app.state.bundle = load_bundle()  # load once at startup, not per request
+    app.state.bundle = load_bundle()
+    app.state.cache = PredictionCache(os.getenv("REDIS_URL"))
     yield
     app.state.bundle = None
 
@@ -25,13 +28,11 @@ def get_bundle() -> ModelBundle:
 
 @app.get("/health")
 def health():
-    """Liveness: the process is up."""
     return {"status": "ok"}
 
 
 @app.get("/ready")
 def ready():
-    """Readiness: the model is loaded and we can serve traffic."""
     bundle = get_bundle()
     return {"status": "ready", "model_version": bundle.version}
 
@@ -39,11 +40,20 @@ def ready():
 @app.post("/predict", response_model=Prediction)
 def predict(txn: Transaction):
     bundle = get_bundle()
-    prob = bundle.score(txn.time, txn.amount, txn.v)
+    cache: PredictionCache = app.state.cache
+
+    key = cache.key(bundle.version, txn.time, txn.amount, txn.v)
+    prob = cache.get(key)
+    cached = prob is not None
+    if not cached:
+        prob = bundle.score(txn.time, txn.amount, txn.v)
+        cache.set(key, prob)
+
     return Prediction(
         transaction_id=txn.transaction_id,
         fraud_probability=round(prob, 6),
         is_fraud=prob >= bundle.threshold,
         threshold=bundle.threshold,
         model_version=bundle.version,
+        cached=cached,
     )

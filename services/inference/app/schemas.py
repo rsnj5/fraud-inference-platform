@@ -17,3 +17,5 @@ class Prediction(BaseModel):
     is_fraud: bool
     threshold: float
     model_version: str
+    model_version: str
+    cached: bool = False
