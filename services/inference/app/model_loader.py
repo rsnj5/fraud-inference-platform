@@ -7,7 +7,10 @@ import joblib
 import pandas as pd
 
 # repo_root/ml/models by default; override with MODEL_DIR (used in Docker/K8s)
-DEFAULT_MODEL_DIR = Path(__file__).resolve().parents[3] / "ml" / "models"
+_here = Path(__file__).resolve()
+DEFAULT_MODEL_DIR = (
+    _here.parents[3] if len(_here.parents) > 3 else _here.parent
+) / "ml" / "models"
 
 
 @dataclass
