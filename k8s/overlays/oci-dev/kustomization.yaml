@@ -1,0 +1,29 @@
+# Oracle Cloud (OKE, Always Free ARM nodes): dev and prod share one cluster,
+# separated by namespace. Images are pinned by the deploy workflow.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: fraud-dev
+resources:
+  - ../../base
+components:
+  - ../../components/in-cluster-redis
+  - ../../components/ocir-pull-secret
+patches:
+  - target: {kind: HorizontalPodAutoscaler}
+    patch: |-
+      - op: replace
+        path: /spec/minReplicas
+        value: 1
+      - op: replace
+        path: /spec/maxReplicas
+        value: 2
+  - target: {kind: Deployment, name: "inference|transaction-api"}
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 1
+  - target: {kind: PodDisruptionBudget}
+    patch: |-
+      - op: replace
+        path: /spec/minAvailable
+        value: 0

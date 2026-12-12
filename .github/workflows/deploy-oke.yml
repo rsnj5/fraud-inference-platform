@@ -1,0 +1,84 @@
+name: Deploy (Oracle OKE)
+
+on:
+  workflow_call:
+    inputs:
+      environment: {type: string, required: true}
+      overlay: {type: string, required: true}
+      namespace: {type: string, required: true}
+      image_tag: {type: string, required: true}
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    env:
+      NS: ${{ inputs.namespace }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: OCI CLI and API-key config
+        env:
+          OCI_USER: ${{ secrets.OCI_USER_OCID }}
+          OCI_TENANCY: ${{ secrets.OCI_TENANCY_OCID }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
+          OCI_REGION: ${{ vars.OCI_REGION }}
+        run: |
+          pip install --quiet oci-cli
+          mkdir -p ~/.oci
+          printf '%s\n' "$OCI_KEY" > ~/.oci/key.pem
+          cat > ~/.oci/config <<CFG
+          [DEFAULT]
+          user=$OCI_USER
+          fingerprint=$OCI_FINGERPRINT
+          tenancy=$OCI_TENANCY
+          region=$OCI_REGION
+          key_file=$HOME/.oci/key.pem
+          CFG
+          chmod 600 ~/.oci/key.pem ~/.oci/config
+
+      - name: kubeconfig
+        run: |
+          oci ce cluster create-kubeconfig --cluster-id "${{ vars.OKE_CLUSTER_ID }}" \
+            --region "${{ vars.OCI_REGION }}" --token-version 2.0.0 \
+            --kube-endpoint PUBLIC_ENDPOINT --file "$HOME/.kube/config"
+          kubectl get nodes
+
+      - name: Observability (Jaeger, ServiceMonitors)
+        run: kubectl apply -k k8s/observability
+
+      - name: Namespace and OCIR pull secret
+        env:
+          OCIR_USERNAME: ${{ secrets.OCIR_USERNAME }}
+          OCIR_AUTH_TOKEN: ${{ secrets.OCIR_AUTH_TOKEN }}
+        run: |
+          kubectl create namespace "$NS" --dry-run=client -o yaml | kubectl apply -f -
+          kubectl -n "$NS" create secret docker-registry ocir-pull \
+            --docker-server="${{ vars.OCIR_REGISTRY }}" \
+            --docker-username="$OCIR_USERNAME" --docker-password="$OCIR_AUTH_TOKEN" \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Deploy, smoke test, roll back on failure
+        run: scripts/k8s_deploy.sh "${{ inputs.overlay }}" "$NS" "${{ vars.OCIR_IMAGE_PREFIX }}" "${{ inputs.image_tag }}"
+
+      - name: Public endpoint smoke test
+        if: inputs.overlay == 'oci-prod'
+        run: |
+          for _ in $(seq 1 30); do
+            ip=$(kubectl -n "$NS" get svc transaction-api-public -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
+            [ -n "$ip" ] && break
+            sleep 10
+          done
+          [ -n "$ip" ] || { echo "load balancer got no public IP"; exit 1; }
+          python3 scripts/smoke_test.py "http://$ip"
+          echo "Public API: http://$ip/docs" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Summary
+        run: echo "Deployed \`${{ inputs.image_tag }}\` to **${{ inputs.namespace }}** (OKE)" >> "$GITHUB_STEP_SUMMARY"

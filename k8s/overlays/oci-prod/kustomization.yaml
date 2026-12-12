@@ -1,0 +1,25 @@
+# Oracle Cloud prod namespace. Same cluster as oci-dev; gets the public endpoint.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: fraud-prod
+resources:
+  - ../../base
+  - public-lb.yaml
+components:
+  - ../../components/in-cluster-redis
+  - ../../components/ocir-pull-secret
+patches:
+  # 2 nodes x 2 OCPUs in total (Always Free), shared with dev and monitoring
+  - target: {kind: HorizontalPodAutoscaler}
+    patch: |-
+      - op: replace
+        path: /spec/minReplicas
+        value: 2
+      - op: replace
+        path: /spec/maxReplicas
+        value: 4
+  - target: {kind: Deployment, name: "inference|transaction-api"}
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 2

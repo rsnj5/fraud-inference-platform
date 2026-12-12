@@ -46,7 +46,7 @@ jobs:
             | tar -xz -C /usr/local/bin kubeconform
       - name: Render and validate each kustomization
         run: |
-          for dir in k8s/overlays/dev k8s/overlays/prod k8s/observability; do
+          for dir in k8s/overlays/dev k8s/overlays/prod k8s/overlays/oci-dev k8s/overlays/oci-prod k8s/observability; do
             echo "::group::$dir"
             kubectl kustomize "$dir" | kubeconform -strict -summary \
               -schema-location default \
@@ -65,7 +65,7 @@ jobs:
       - run: terraform fmt -check -recursive terraform
       - name: validate
         run: |
-          for stack in terraform/bootstrap terraform/platform; do
+          for stack in terraform/bootstrap terraform/platform terraform/oci; do
             terraform -chdir=$stack init -backend=false -input=false
             terraform -chdir=$stack validate
           done

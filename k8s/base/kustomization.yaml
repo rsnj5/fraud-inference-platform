@@ -11,7 +11,8 @@ resources:
 configMapGenerator:
   - name: platform-config
     literals:
-      # Service discovery: Kubernetes DNS resolves the inference Service by name
-      - INFERENCE_URL=http://inference.fraud.svc.cluster.local:8000
+      # Service discovery: Kubernetes DNS resolves the short Service name inside the
+      # pod's own namespace, so the same manifests work in fraud, fraud-dev, fraud-prod.
+      - INFERENCE_URL=http://inference:8000
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger.observability.svc.cluster.local:4318
       - CACHE_TTL_SECONDS=300

@@ -6,7 +6,7 @@ metadata:
   name: inference
 spec:
   namespaceSelector:
-    matchNames: [fraud]
+    matchNames: [fraud, fraud-dev, fraud-prod]
   selector:
     matchLabels: {app: inference}
   endpoints:
@@ -18,7 +18,7 @@ metadata:
   name: transaction-api
 spec:
   namespaceSelector:
-    matchNames: [fraud]
+    matchNames: [fraud, fraud-dev, fraud-prod]
   selector:
     matchLabels: {app: transaction-api}
   endpoints:
