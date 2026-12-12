@@ -25,7 +25,8 @@ env:
 
 jobs:
   plan:
-    if: github.event_name == 'pull_request'
+    # skipped until the AWS variables from terraform/bootstrap are set on the repo
+    if: github.event_name == 'pull_request' && vars.AWS_TERRAFORM_ROLE_ARN != ''
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -56,7 +57,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   apply:
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && vars.AWS_TERRAFORM_ROLE_ARN != ''
     runs-on: ubuntu-latest
     # push to main applies dev; prod only via manual dispatch (+ environment approval)
     environment: ${{ (github.event_name == 'workflow_dispatch' && inputs.environment == 'prod') && 'production' || 'dev' }}

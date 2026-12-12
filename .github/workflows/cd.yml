@@ -36,6 +36,8 @@ jobs:
 
   build-push:
     needs: test
+    # skipped (and so are the deploys after it) until AWS is set up; see README
+    if: vars.AWS_DEPLOY_ROLE_ARN != ''
     runs-on: ubuntu-latest
     outputs:
       image_tag: ${{ steps.meta.outputs.tag }}
