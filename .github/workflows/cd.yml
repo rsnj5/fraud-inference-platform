@@ -1,0 +1,101 @@
+name: CD
+
+# Build once, push to ECR tagged with the commit SHA, then promote that exact
+# image: dev automatically, prod after approval on the `production` environment.
+on:
+  push:
+    branches: [main]
+    paths: ["services/**", "ml/**", "k8s/**", ".github/workflows/cd.yml", ".github/workflows/deploy.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # GitHub OIDC -> AWS IAM role, no stored AWS keys
+
+concurrency:
+  group: cd
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: [inference, transaction-api]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: services/${{ matrix.service }}/requirements.txt
+      - working-directory: services/${{ matrix.service }}
+        run: |
+          pip install -r requirements.txt
+          python -m pytest -q
+
+  build-push:
+    needs: test
+    runs-on: ubuntu-latest
+    outputs:
+      image_tag: ${{ steps.meta.outputs.tag }}
+      registry: ${{ steps.ecr.outputs.registry }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: meta
+        run: echo "tag=${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: services/inference/requirements.txt
+      - name: Train model
+        env:
+          MODEL_VERSION: ${{ steps.meta.outputs.tag }}
+        run: |
+          pip install -r services/inference/requirements.txt
+          python ml/train.py
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - uses: docker/setup-buildx-action@v3
+      - name: Build and push inference
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: services/inference/Dockerfile
+          push: true
+          tags: ${{ steps.ecr.outputs.registry }}/fraud-inference:${{ steps.meta.outputs.tag }}
+          cache-from: type=gha,scope=inference
+          cache-to: type=gha,mode=max,scope=inference
+      - name: Build and push transaction-api
+        uses: docker/build-push-action@v6
+        with:
+          context: services/transaction-api
+          push: true
+          tags: ${{ steps.ecr.outputs.registry }}/fraud-transaction-api:${{ steps.meta.outputs.tag }}
+          cache-from: type=gha,scope=transaction-api
+          cache-to: type=gha,mode=max,scope=transaction-api
+
+  deploy-dev:
+    needs: build-push
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: dev
+      overlay: dev
+      registry: ${{ needs.build-push.outputs.registry }}
+      image_tag: ${{ needs.build-push.outputs.image_tag }}
+    secrets: inherit
+
+  deploy-prod:
+    needs: [build-push, deploy-dev]
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: production # add required reviewers to this environment in GitHub
+      overlay: prod
+      registry: ${{ needs.build-push.outputs.registry }}
+      image_tag: ${{ needs.build-push.outputs.image_tag }}
+    secrets: inherit

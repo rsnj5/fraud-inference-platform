@@ -30,3 +30,10 @@ def test_predict_rejects_wrong_feature_count(client):
 def test_predict_rejects_negative_amount(client):
     r = client.post("/predict", json=payload(amount=-1))
     assert r.status_code == 422
+
+def test_metrics_endpoint(client):
+    client.post("/predict", json=payload())
+    body = client.get("/metrics").text
+    assert "http_requests_total" in body
+    assert "inference_cache_requests_total" in body
+    assert "model_scoring_seconds" in body

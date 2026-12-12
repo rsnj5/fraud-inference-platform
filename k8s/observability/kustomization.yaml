@@ -1,0 +1,9 @@
+# Requires the Prometheus Operator CRDs (installed by terraform/platform).
+# Alert rules and the Grafana dashboard are loaded by terraform from monitoring/,
+# so docker-compose and Kubernetes share one source of truth.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: observability
+resources:
+  - jaeger.yaml
+  - servicemonitors.yaml

@@ -1,0 +1,6 @@
+# bucket = output "state_bucket" of terraform/bootstrap
+bucket       = "fraud-platform-tfstate-ACCOUNT_ID"
+key          = "platform/dev.tfstate"
+region       = "us-east-1"
+use_lockfile = true
+encrypt      = true

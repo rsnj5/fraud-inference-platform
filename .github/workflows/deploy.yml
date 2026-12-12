@@ -1,0 +1,79 @@
+name: Deploy
+
+on:
+  workflow_call:
+    inputs:
+      environment: {type: string, required: true}
+      overlay: {type: string, required: true}
+      registry: {type: string, required: true}
+      image_tag: {type: string, required: true}
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    # Environment-scoped variables: EKS_CLUSTER_NAME (e.g. fraud-platform-dev)
+    environment: ${{ inputs.environment }}
+    env:
+      NS: fraud
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: kubeconfig
+        run: aws eks update-kubeconfig --name "${{ vars.EKS_CLUSTER_NAME }}" --region "${{ vars.AWS_REGION }}"
+
+      - name: Observability (Jaeger, ServiceMonitors)
+        run: kubectl apply -k k8s/observability
+
+      - name: Pin images to this commit
+        run: |
+          mkdir -p .deploy
+          cat > .deploy/kustomization.yaml <<YAML
+          apiVersion: kustomize.config.k8s.io/v1beta1
+          kind: Kustomization
+          resources:
+            - ../k8s/overlays/${{ inputs.overlay }}
+          images:
+            - name: fraud-inference
+              newName: ${{ inputs.registry }}/fraud-inference
+              newTag: "${{ inputs.image_tag }}"
+            - name: fraud-transaction-api
+              newName: ${{ inputs.registry }}/fraud-transaction-api
+              newTag: "${{ inputs.image_tag }}"
+          YAML
+          kubectl kustomize .deploy | grep 'image:'
+
+      - name: Apply
+        run: kubectl apply -k .deploy
+
+      - name: Wait for rollout
+        id: rollout
+        run: |
+          kubectl -n "$NS" rollout status deploy/inference --timeout=5m
+          kubectl -n "$NS" rollout status deploy/transaction-api --timeout=5m
+
+      - name: Smoke test
+        id: smoke
+        run: |
+          kubectl -n "$NS" port-forward svc/transaction-api 8001:8001 >/tmp/pf.log 2>&1 &
+          sleep 3
+          python3 scripts/smoke_test.py http://localhost:8001
+
+      - name: Roll back on failure
+        if: failure() && (steps.rollout.outcome == 'failure' || steps.smoke.outcome == 'failure')
+        run: |
+          kubectl -n "$NS" get pods -o wide
+          kubectl -n "$NS" rollout undo deploy/inference
+          kubectl -n "$NS" rollout undo deploy/transaction-api
+          kubectl -n "$NS" rollout status deploy/inference --timeout=5m
+          kubectl -n "$NS" rollout status deploy/transaction-api --timeout=5m
+
+      - name: Summary
+        if: success()
+        run: echo "Deployed \`${{ inputs.image_tag }}\` to **${{ inputs.environment }}**" >> "$GITHUB_STEP_SUMMARY"

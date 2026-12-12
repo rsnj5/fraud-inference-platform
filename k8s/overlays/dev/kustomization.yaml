@@ -1,0 +1,34 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+components:
+  - ../../components/in-cluster-redis
+# CI overwrites these with `kustomize edit set image` (ECR repo + git SHA).
+# The defaults match `make k8s-local` (images built locally and loaded into kind).
+images:
+  - name: fraud-inference
+    newName: fraud-inference
+    newTag: local
+  - name: fraud-transaction-api
+    newName: fraud-transaction-api
+    newTag: local
+patches:
+  - target: {kind: HorizontalPodAutoscaler}
+    patch: |-
+      - op: replace
+        path: /spec/minReplicas
+        value: 1
+      - op: replace
+        path: /spec/maxReplicas
+        value: 4
+  - target: {kind: Deployment, name: "inference|transaction-api"}
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 1
+  - target: {kind: PodDisruptionBudget}
+    patch: |-
+      - op: replace
+        path: /spec/minAvailable
+        value: 0

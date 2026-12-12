@@ -4,6 +4,7 @@ Uses ml/data/creditcard.csv (Kaggle) if present, else generates synthetic data
 with the same schema.
 """
 import json
+import os
 from pathlib import Path
 
 import joblib
@@ -94,7 +95,7 @@ def main():
     META_PATH.write_text(
         json.dumps(
             {
-                "model_version": "1.0.0",
+                "model_version": os.getenv("MODEL_VERSION", "1.0.0"),
                 "features": FEATURES,
                 "threshold": threshold,
                 "roc_auc": round(roc, 4),

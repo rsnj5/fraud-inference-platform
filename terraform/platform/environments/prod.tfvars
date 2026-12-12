@@ -1,0 +1,13 @@
+environment          = "prod"
+vpc_cidr             = "10.20.0.0/16"
+az_count             = 3
+single_nat_gateway   = false
+node_instance_types  = ["m6i.large"]
+node_min_size        = 3
+node_max_size        = 10
+node_desired_size    = 3
+enable_elasticache   = true
+redis_node_type      = "cache.t4g.medium"
+redis_replicas       = 2
+prometheus_retention = "30d"
+# github_deploy_role_arn = "arn:aws:iam::<account>:role/fraud-platform-gha-deploy"

@@ -1,6 +1,7 @@
 FROM python:3.12-slim
 
 ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     MODEL_DIR=/srv/models
 
@@ -12,8 +13,8 @@ RUN pip install -r requirements.txt
 COPY services/inference/app ./app
 COPY ml/models ./models
 
-RUN useradd --create-home appuser
-USER appuser
+RUN useradd --uid 10001 --create-home appuser
+USER 10001
 
 EXPOSE 8000
 HEALTHCHECK --interval=10s --timeout=3s --retries=5 \
