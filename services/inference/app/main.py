@@ -4,8 +4,10 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException
 
 from app.cache import PredictionCache
+from app.metrics import CACHE_REQUESTS, PREDICTIONS, SCORE_LATENCY, setup_metrics
 from app.model_loader import ModelBundle, load_bundle
 from app.schemas import Prediction, Transaction
+from app.tracing import setup_tracing
 
 
 @asynccontextmanager
@@ -17,6 +19,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Fraud Inference Service", version="1.0.0", lifespan=lifespan)
+setup_metrics(app, "inference")
+setup_tracing(app, "inference")
 
 
 def get_bundle() -> ModelBundle:
@@ -45,14 +49,19 @@ def predict(txn: Transaction):
     key = cache.key(bundle.version, txn.time, txn.amount, txn.v)
     prob = cache.get(key)
     cached = prob is not None
+    CACHE_REQUESTS.labels("hit" if cached else "miss").inc()
     if not cached:
-        prob = bundle.score(txn.time, txn.amount, txn.v)
+        with SCORE_LATENCY.time():
+            prob = bundle.score(txn.time, txn.amount, txn.v)
         cache.set(key, prob)
+
+    is_fraud = prob >= bundle.threshold
+    PREDICTIONS.labels("fraud" if is_fraud else "legit").inc()
 
     return Prediction(
         transaction_id=txn.transaction_id,
         fraud_probability=round(prob, 6),
-        is_fraud=prob >= bundle.threshold,
+        is_fraud=is_fraud,
         threshold=bundle.threshold,
         model_version=bundle.version,
         cached=cached,

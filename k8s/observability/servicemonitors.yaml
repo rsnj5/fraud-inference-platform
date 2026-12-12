@@ -1,0 +1,25 @@
+# Picked up by the Prometheus Operator installed by terraform (kube-prometheus-stack).
+# honorLabels keeps our own `service` metric label instead of the target's.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: inference
+spec:
+  namespaceSelector:
+    matchNames: [fraud]
+  selector:
+    matchLabels: {app: inference}
+  endpoints:
+    - {port: http, path: /metrics, interval: 15s, honorLabels: true}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: transaction-api
+spec:
+  namespaceSelector:
+    matchNames: [fraud]
+  selector:
+    matchLabels: {app: transaction-api}
+  endpoints:
+    - {port: http, path: /metrics, interval: 15s, honorLabels: true}

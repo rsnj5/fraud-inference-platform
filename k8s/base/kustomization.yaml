@@ -1,0 +1,17 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: fraud
+labels:
+  - pairs: {app.kubernetes.io/part-of: fraud-platform}
+    includeSelectors: false
+resources:
+  - namespace.yaml
+  - inference.yaml
+  - transaction-api.yaml
+configMapGenerator:
+  - name: platform-config
+    literals:
+      # Service discovery: Kubernetes DNS resolves the inference Service by name
+      - INFERENCE_URL=http://inference.fraud.svc.cluster.local:8000
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger.observability.svc.cluster.local:4318
+      - CACHE_TTL_SECONDS=300

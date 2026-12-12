@@ -8,4 +8,6 @@ __pycache__/
 ml/data/*.csv
 ml/models/*.joblib
 .DS_Store
-.vscode/
+.vscode/.deploy/
+.terraform.lock.hcl.bak
+terraform/**/terraform.tfvars

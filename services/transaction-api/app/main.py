@@ -6,6 +6,9 @@ import httpx
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
+from app.metrics import DECISIONS, setup_metrics
+from app.tracing import setup_tracing
+
 INFERENCE_URL = os.getenv("INFERENCE_URL", "http://localhost:8000")
 
 
@@ -31,6 +34,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Transaction API", version="1.0.0", lifespan=lifespan)
+setup_metrics(app, "transaction-api")
+setup_tracing(app, "transaction-api")
 
 
 @app.get("/health")
@@ -61,6 +66,7 @@ async def submit(txn: TransactionIn):
 
     p = pred["fraud_probability"]
     decision = "DECLINE" if pred["is_fraud"] else "REVIEW" if p >= 0.3 else "APPROVE"
+    DECISIONS.labels(decision).inc()
     return Decision(
         transaction_id=txn_id,
         decision=decision,

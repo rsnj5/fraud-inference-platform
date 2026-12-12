@@ -1,7 +1,6 @@
 from pydantic import BaseModel, ConfigDict, Field
 
 
-
 class Transaction(BaseModel):
     transaction_id: str
     time: float = Field(ge=0, description="Seconds since first transaction")
@@ -16,6 +15,5 @@ class Prediction(BaseModel):
     fraud_probability: float
     is_fraud: bool
     threshold: float
-    model_version: str
     model_version: str
     cached: bool = False
