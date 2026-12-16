@@ -5,7 +5,7 @@ name: CD
 on:
   push:
     branches: [main]
-    paths: ["services/**", "ml/**", "k8s/**", ".github/workflows/cd.yml", ".github/workflows/deploy.yml"]
+    paths: ["services/**", "ml/**", "k8s/**", "scripts/**", ".github/workflows/cd.yml", ".github/workflows/deploy.yml"]
   workflow_dispatch:
 
 permissions:

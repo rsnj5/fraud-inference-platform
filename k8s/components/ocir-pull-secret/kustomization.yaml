@@ -1,0 +1,10 @@
+# OCIR repositories are private: pods pull with the `ocir-pull` docker-registry
+# secret, which the deploy workflow creates in each namespace from the auth token.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - target: {kind: Deployment, name: "inference|transaction-api"}
+    patch: |-
+      - op: add
+        path: /spec/template/spec/imagePullSecrets
+        value: [{name: ocir-pull}]

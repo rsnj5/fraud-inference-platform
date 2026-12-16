@@ -1,0 +1,17 @@
+# Public URL for the API: one 10 Mbps flexible load balancer is Always Free.
+# (OCI's cloud controller creates it and opens the needed security-list rules.)
+apiVersion: v1
+kind: Service
+metadata:
+  name: transaction-api-public
+  labels: {app: transaction-api}
+  annotations:
+    oci.oraclecloud.com/load-balancer-type: lb
+    service.beta.kubernetes.io/oci-load-balancer-shape: flexible
+    service.beta.kubernetes.io/oci-load-balancer-shape-flex-min: "10"
+    service.beta.kubernetes.io/oci-load-balancer-shape-flex-max: "10"
+spec:
+  type: LoadBalancer
+  selector: {app: transaction-api}
+  ports:
+    - {name: http, port: 80, targetPort: http}
