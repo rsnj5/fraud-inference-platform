@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fraud Check</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --surface: #ffffff; --text: #1b1f24; --muted: #5b6470; --border: #dfe3e8;
+    --accent: #2f5bd3; --accent-text: #ffffff; --field: #ffffff;
+    --approve: #1a7f37; --approve-bg: #e6f4ea;
+    --review: #9a6700; --review-bg: #fff4d6;
+    --decline: #c62828; --decline-bg: #fdeaea;
+    --error: #c62828;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111418; --surface: #1a1e24; --text: #e7eaee; --muted: #9aa4af; --border: #2c323a;
+      --accent: #6f93f2; --accent-text: #0d1117; --field: #12161b;
+      --approve: #57c27a; --approve-bg: #15291c;
+      --review: #e0b341; --review-bg: #2d2410;
+      --decline: #f2736b; --decline-bg: #331716;
+      --error: #f2736b;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  header { padding: 28px 24px 8px; max-width: 1040px; margin: 0 auto; }
+  h1 { margin: 0; font-size: 22px; font-weight: 650; }
+  header p { margin: 4px 0 0; color: var(--muted); }
+  main {
+    max-width: 1040px; margin: 0 auto; padding: 16px 24px 40px;
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start;
+  }
+  @media (max-width: 760px) { main { grid-template-columns: 1fr; } }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 20px; }
+  .card h2 { margin: 0 0 14px; font-size: 15px; font-weight: 600; }
+  .wide { grid-column: 1 / -1; }
+  label { display: block; font-weight: 550; margin-bottom: 6px; }
+  .hint { color: var(--muted); font-size: 13px; font-weight: 400; }
+  .field { margin-bottom: 16px; }
+  input[type=number], input[type=text] {
+    width: 100%; padding: 9px 10px; font: inherit; color: var(--text);
+    background: var(--field); border: 1px solid var(--border); border-radius: 7px;
+  }
+  input:focus-visible, button:focus-visible, summary:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px;
+  }
+  .segmented { display: flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .segmented button {
+    flex: 1; padding: 8px 10px; font: inherit; color: var(--text); background: transparent;
+    border: 0; border-left: 1px solid var(--border); cursor: pointer;
+  }
+  .segmented button:first-child { border-left: 0; }
+  .segmented button[aria-pressed=true] { background: var(--accent); color: var(--accent-text); font-weight: 600; }
+  details { border-top: 1px solid var(--border); padding-top: 12px; margin-bottom: 16px; }
+  summary { cursor: pointer; font-weight: 550; }
+  .features { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+  @media (max-width: 420px) { .features { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .features label { font-size: 12px; font-weight: 500; color: var(--muted); margin-bottom: 2px; }
+  .features input { padding: 6px 7px; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .row { display: flex; gap: 10px; align-items: center; }
+  .primary {
+    padding: 10px 18px; font: inherit; font-weight: 600; color: var(--accent-text);
+    background: var(--accent); border: 0; border-radius: 8px; cursor: pointer;
+  }
+  .primary:disabled { opacity: .6; cursor: progress; }
+  .link { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); cursor: pointer; }
+  .empty { color: var(--muted); }
+  .notice {
+    margin: 0 0 16px; padding: 10px 12px; font-size: 13px; color: var(--muted);
+    background: var(--bg); border: 1px solid var(--border); border-radius: 7px;
+  }
+  .error { color: var(--error); margin: 0; }
+  .decision {
+    display: inline-block; padding: 6px 14px; border-radius: 999px;
+    font-size: 20px; font-weight: 700; letter-spacing: .02em;
+  }
+  .APPROVE { color: var(--approve); background: var(--approve-bg); }
+  .REVIEW  { color: var(--review);  background: var(--review-bg); }
+  .DECLINE { color: var(--decline); background: var(--decline-bg); }
+  .explain { margin: 10px 0 18px; color: var(--muted); }
+  .meter { position: relative; height: 10px; border-radius: 5px; background: var(--border); margin: 8px 0 4px; }
+  .meter-fill { position: absolute; inset: 0 auto 0 0; border-radius: 5px; background: var(--text); }
+  .meter-mark { position: absolute; top: -4px; bottom: -4px; left: 30%; width: 2px; background: var(--review); }
+  .scale { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 18px 0 0; }
+  dt { color: var(--muted); }
+  dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  code { font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 550; font-size: 13px; }
+  td.num, th.num { text-align: right; }
+  .tag { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; }
+  a { color: var(--accent); }
+  .topbar { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .tabs { display: flex; gap: 4px; }
+  .tabs a, .subtabs button {
+    padding: 7px 14px; border-radius: 7px; color: var(--muted); text-decoration: none;
+    font: inherit; font-weight: 550; background: none; border: 0; cursor: pointer;
+  }
+  .tabs a[aria-current=page], .subtabs button[aria-pressed=true] { color: var(--text); background: var(--border); }
+  .tabs a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #view-monitor { display: block; max-width: 1400px; }
+  #view-monitor[hidden], #view-check[hidden] { display: none; }
+  .monitor-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+  .subtabs { display: flex; gap: 4px; }
+  .frame {
+    width: 100%; height: calc(100vh - 190px); min-height: 480px;
+    border: 1px solid var(--border); border-radius: 10px; background: var(--surface);
+  }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div>
+    <h1>Fraud Check</h1>
+    <p id="subtitle">Enter a card transaction to see whether it would be approved, sent for review, or declined.</p>
+  </div>
+  <nav class="tabs" aria-label="Views">
+    <a href="#check" data-view="check" aria-current="page">Fraud check</a>
+    <a href="#monitoring" data-view="monitor">Monitoring</a>
+  </nav>
+</header>
+
+<main id="view-monitor" hidden>
+  <div class="monitor-bar">
+    <div class="subtabs" role="group" aria-label="Monitoring tool">
+      <button type="button" data-tool="grafana" aria-pressed="true">Dashboard</button>
+      <button type="button" data-tool="jaeger" aria-pressed="false">Traces</button>
+    </div>
+    <div class="row" id="monitor-links"></div>
+  </div>
+  <div id="monitor-body"></div>
+</main>
+
+<main id="view-check">
+  <section class="card" aria-labelledby="form-title">
+    <h2 id="form-title">Transaction</h2>
+    <form id="txn-form" novalidate>
+      <div class="field">
+        <label for="amount">Amount</label>
+        <input id="amount" type="number" inputmode="decimal" min="0" max="1000000" step="0.01" value="42.50" required>
+      </div>
+      <div class="field">
+        <label for="merchant">Merchant <span class="hint">(optional)</span></label>
+        <input id="merchant" type="text" maxlength="128" placeholder="e.g. Corner Coffee">
+      </div>
+      <div class="field">
+        <span id="profile-label" style="display:block;font-weight:550;margin-bottom:6px">Card activity pattern</span>
+        <div class="segmented" role="group" aria-labelledby="profile-label">
+          <button type="button" data-profile="typical" aria-pressed="true">Typical</button>
+          <button type="button" data-profile="suspicious" aria-pressed="false">Suspicious</button>
+          <button type="button" data-profile="custom" aria-pressed="false">Custom</button>
+        </div>
+        <p class="hint" id="profile-hint" style="margin:6px 0 0"></p>
+      </div>
+
+      <details>
+        <summary>Model features</summary>
+        <p class="hint" style="margin:8px 0 0">
+          V1–V28 are anonymised features that the card network derives from the payment.
+          A real checkout computes them server-side; here you can view or edit them.
+          <button type="button" class="link" id="shuffle">New random values</button>
+        </p>
+        <div class="field" style="margin:12px 0 0">
+          <label for="time">Time <span class="hint">(seconds since the start of the data window)</span></label>
+          <input id="time" type="number" min="0" step="1" required>
+        </div>
+        <div class="features" id="features"></div>
+      </details>
+
+      <p class="notice">
+        <strong>Simulation.</strong> No money moves and no card details are asked for. This page sends the
+        transaction to the fraud-scoring service, the same check a payment gateway would call before charging a card.
+      </p>
+      <div class="row">
+        <button class="primary" type="submit" id="submit">Check transaction</button>
+      </div>
+      <p class="error" id="form-error" role="alert" hidden></p>
+    </form>
+  </section>
+
+  <section class="card" aria-labelledby="result-title">
+    <h2 id="result-title">Result</h2>
+    <div id="result" aria-live="polite">
+      <p class="empty">No transaction checked yet.</p>
+    </div>
+  </section>
+
+  <section class="card wide" aria-labelledby="history-title">
+    <h2 id="history-title">Recent checks</h2>
+    <div id="history"><p class="empty">Checks you run will appear here.</p></div>
+  </section>
+</main>
+
+<script>
+(() => {
+  // Feature shifts that separate fraud in the training data (ml/train.py).
+  const FRAUD_SHIFT = {1: -2.5, 3: 2.0, 4: 1.5, 9: -2.0, 10: -2.5, 11: 2.0, 13: -3.0, 16: -2.0};
+  const REVIEW_AT = 0.3;
+  const HINTS = {
+    typical: "Features drawn from normal cardholder behaviour.",
+    suspicious: "Features shifted the way fraudulent payments were in training. The values are random, so most are declined but a few slip through, as with any real model.",
+    custom: "You have edited the model features by hand.",
+  };
+  const EXPLAIN = {
+    APPROVE: "The fraud score is low. The payment can go ahead.",
+    REVIEW: "The score is elevated. Hold the payment for a person to check.",
+    DECLINE: "The model is confident this is fraud. Block the payment.",
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const form = $("txn-form"), featuresEl = $("features"), submitBtn = $("submit");
+  const amountFmt = new Intl.NumberFormat(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  const timeFmt = new Intl.DateTimeFormat(undefined, {hour: "2-digit", minute: "2-digit", second: "2-digit"});
+  const history = [];
+  let profile = "typical";
+
+  const gauss = () => {
+    let u = 0, v = 0;
+    while (!u) u = Math.random();
+    while (!v) v = Math.random();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  };
+  const round3 = (x) => Math.round(x * 1000) / 1000;
+
+  // Build the 28 feature inputs once.
+  for (let i = 1; i <= 28; i++) {
+    const wrap = document.createElement("div");
+    wrap.innerHTML = `<label for="v${i}">V${i}</label><input id="v${i}" type="number" step="any" required>`;
+    featuresEl.appendChild(wrap);
+  }
+  const featureInputs = [...featuresEl.querySelectorAll("input")];
+  featureInputs.forEach((el) => el.addEventListener("input", () => setProfile("custom", false)));
+
+  function fillFeatures(kind) {
+    featureInputs.forEach((el, i) => {
+      const shift = kind === "suspicious" ? (FRAUD_SHIFT[i + 1] || 0) : 0;
+      const spread = kind === "suspicious" ? 1.4 : 1;
+      el.value = round3(gauss() * spread + shift);
+    });
+    $("time").value = Math.floor(Math.random() * 172800);
+  }
+
+  function setProfile(kind, regenerate = true) {
+    profile = kind;
+    document.querySelectorAll("[data-profile]").forEach((b) =>
+      b.setAttribute("aria-pressed", String(b.dataset.profile === kind)));
+    $("profile-hint").textContent = HINTS[kind];
+    if (regenerate && kind !== "custom") fillFeatures(kind);
+  }
+
+  document.querySelectorAll("[data-profile]").forEach((b) =>
+    b.addEventListener("click", () => setProfile(b.dataset.profile)));
+  $("shuffle").addEventListener("click", () => {
+    fillFeatures(profile === "custom" ? "typical" : profile);
+    if (profile === "custom") setProfile("typical", false);
+  });
+
+  function showError(msg) {
+    const el = $("form-error");
+    el.textContent = msg;
+    el.hidden = !msg;
+  }
+
+  function readForm() {
+    const amount = Number($("amount").value);
+    if ($("amount").value === "" || !Number.isFinite(amount) || amount < 0 || amount > 1000000) {
+      return {error: "Enter an amount between 0 and 1,000,000."};
+    }
+    const time = Number($("time").value);
+    if ($("time").value === "" || !Number.isFinite(time) || time < 0) {
+      return {error: "Time must be a number of seconds, 0 or more."};
+    }
+    const v = featureInputs.map((el) => (el.value === "" ? NaN : Number(el.value)));
+    const bad = v.findIndex((x) => !Number.isFinite(x));
+    if (bad !== -1) return {error: `Feature V${bad + 1} needs a number.`};
+    const merchant = $("merchant").value.trim();
+    const body = {time, amount, v};
+    if (merchant) body.merchant = merchant;
+    return {body};
+  }
+
+  function describeError(status, data) {
+    if (status === 422 && Array.isArray(data?.detail)) {
+      return data.detail.map((d) => `${d.loc.slice(1).join(" ")}: ${d.msg}`).join("; ");
+    }
+    if (status === 502 || status === 503) return "The scoring service is unavailable. Try again in a moment.";
+    return `Something went wrong (HTTP ${status}). Try again.`;
+  }
+
+  function renderResult(res, body, ms, traceId) {
+    const pct = res.fraud_probability * 100;
+    $("result").innerHTML = `
+      <span class="decision ${res.decision}">${res.decision}</span>
+      <p class="explain">${EXPLAIN[res.decision]}</p>
+      <div><strong>Fraud score ${pct.toFixed(2)}%</strong></div>
+      <div class="meter" role="img" aria-label="Fraud score ${pct.toFixed(2)} percent; review starts at 30 percent">
+        <div class="meter-fill" style="width:${Math.min(100, pct)}%"></div>
+        <div class="meter-mark" title="Review starts at 30%"></div>
+      </div>
+      <div class="scale"><span>0%</span><span style="margin-left:22%">Review from 30%</span><span>100%</span></div>
+      <dl>
+        <dt>Amount</dt><dd>${amountFmt.format(body.amount)}</dd>
+        <dt>Transaction ID</dt><dd><code>${res.transaction_id}</code></dd>
+        <dt>Response time</dt><dd>${Math.round(ms)} ms${res.cached ? " · reused a recent score" : ""}</dd>
+        ${traceUrl(traceId) ? `<dt>Trace</dt><dd><a href="${traceUrl(traceId)}" target="_blank" rel="noopener">See this request step by step in Jaeger</a></dd>` : ""}
+      </dl>`;
+  }
+
+  // ---------- Monitoring view ----------
+  let config = {};
+  let tool = "grafana";
+  const TOOLS = {
+    grafana: {
+      name: "Grafana",
+      // kiosk hides Grafana's own menus; the dashboard refreshes itself every 5 s
+      embed: (base) => `${base}/d/fraud-platform/fraud-inference-platform?orgId=1&kiosk&refresh=5s&from=now-15m&to=now`,
+      open: (base) => `${base}/d/fraud-platform/fraud-inference-platform`,
+    },
+    jaeger: {
+      name: "Jaeger",
+      // only fraud checks, not the page's own loads
+      embed: (base) => `${base}/search?service=transaction-api&operation=${encodeURIComponent("POST /transactions")}`,
+      open: (base) => `${base}/search?service=transaction-api&operation=${encodeURIComponent("POST /transactions")}`,
+    },
+  };
+  const traceUrl = (id) => (config.jaeger && id ? `${config.jaeger}/trace/${id}` : "");
+
+  function renderMonitor() {
+    document.querySelectorAll("[data-tool]").forEach((b) =>
+      b.setAttribute("aria-pressed", String(b.dataset.tool === tool)));
+    const base = config[tool], t = TOOLS[tool];
+    const links = [];
+    if (base) links.push(`<a href="${t.open(base)}" target="_blank" rel="noopener">Open ${t.name} in a new tab</a>`);
+    if (config.prometheus) links.push(`<a href="${config.prometheus}" target="_blank" rel="noopener">Prometheus</a>`);
+    $("monitor-links").innerHTML = links.join(" · ");
+    const body = $("monitor-body");
+    if (!base) {
+      body.innerHTML = `<div class="card"><p class="empty" style="margin:0">${t.name} isn't configured for this
+        environment. Set <code>${tool.toUpperCase()}_URL</code> on the transaction API to the address your browser
+        uses to reach it (for example through <code>kubectl port-forward</code>).</p></div>`;
+      return;
+    }
+    const src = t.embed(base);
+    const current = body.querySelector("iframe");
+    if (current?.dataset.src === src) return; // keep the loaded page when switching back
+    body.innerHTML = `<iframe class="frame" title="${t.name}" src="${src}" data-src="${src}"></iframe>`;
+  }
+
+  document.querySelectorAll("[data-tool]").forEach((b) =>
+    b.addEventListener("click", () => { tool = b.dataset.tool; renderMonitor(); }));
+
+  function showView() {
+    const monitor = location.hash === "#monitoring";
+    $("view-check").hidden = monitor;
+    $("view-monitor").hidden = !monitor;
+    $("subtitle").textContent = monitor
+      ? "Live dashboard and request traces for the fraud platform."
+      : "Enter a card transaction to see whether it would be approved, sent for review, or declined.";
+    document.querySelectorAll("[data-view]").forEach((a) => {
+      if ((a.dataset.view === "monitor") === monitor) a.setAttribute("aria-current", "page");
+      else a.removeAttribute("aria-current");
+    });
+    if (monitor) renderMonitor();
+  }
+  window.addEventListener("hashchange", showView);
+
+  fetch("ui/config").then((r) => (r.ok ? r.json() : {})).catch(() => ({}))
+    .then((c) => { config = c; showView(); renderHistory(); });
+
+  function renderHistory() {
+    if (!history.length) return;
+    const rows = history.map((h) => `
+      <tr>
+        <td>${timeFmt.format(h.at)}</td>
+        <td class="num">${amountFmt.format(h.amount)}</td>
+        <td></td>
+        <td><span class="tag ${h.decision}">${h.decision}</span></td>
+        <td class="num">${(h.score * 100).toFixed(2)}%</td>
+        ${config.jaeger ? `<td>${traceUrl(h.traceId) ? `<a href="${traceUrl(h.traceId)}" target="_blank" rel="noopener">View</a>` : "—"}</td>` : ""}
+      </tr>`).join("");
+    $("history").innerHTML = `
+      <table>
+        <thead><tr><th>Time</th><th class="num">Amount</th><th>Merchant</th><th>Decision</th><th class="num">Fraud score</th>${config.jaeger ? "<th>Trace</th>" : ""}</tr></thead>
+        <tbody>${rows}</tbody>
+      </table>`;
+    // Merchant names are user input: set as text, never as HTML.
+    $("history").querySelectorAll("tbody tr").forEach((tr, i) => {
+      tr.children[2].textContent = history[i].merchant || "—";
+    });
+  }
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    showError("");
+    const {body, error} = readForm();
+    if (error) return showError(error);
+
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Checking…";
+    const started = performance.now();
+    try {
+      const r = await fetch("transactions", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(body),
+      });
+      const data = await r.json().catch(() => null);
+      if (!r.ok) return showError(describeError(r.status, data));
+      const traceId = r.headers.get("X-Trace-Id");
+      renderResult(data, body, performance.now() - started, traceId);
+      history.unshift({at: new Date(), amount: body.amount, merchant: body.merchant,
+                       decision: data.decision, score: data.fraud_probability, traceId});
+      history.length = Math.min(history.length, 10);
+      renderHistory();
+    } catch {
+      showError("Couldn't reach the server. Check your connection and try again.");
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Check transaction";
+    }
+  });
+
+  setProfile("typical");
+})();
+</script>
+</body>
+</html>

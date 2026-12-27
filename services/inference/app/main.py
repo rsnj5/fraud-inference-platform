@@ -1,7 +1,9 @@
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 
 from app.cache import PredictionCache
 from app.metrics import CACHE_REQUESTS, PREDICTIONS, SCORE_LATENCY, setup_metrics
@@ -21,6 +23,14 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Fraud Inference Service", version="1.0.0", lifespan=lifespan)
 setup_metrics(app, "inference")
 setup_tracing(app, "inference")
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, exc: RequestValidationError):
+    # The default handler echoes the rejected input back, which can't be encoded as
+    # JSON when it is NaN or Infinity (that would turn a 422 into a 500).
+    errors = [{"type": e["type"], "loc": list(e["loc"]), "msg": e["msg"]} for e in exc.errors()]
+    return JSONResponse(status_code=422, content={"detail": errors})
 
 
 def get_bundle() -> ModelBundle:

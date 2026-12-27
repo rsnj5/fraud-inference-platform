@@ -33,6 +33,10 @@ services:
     environment:
       INFERENCE_URL: http://inference:8000
       OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+      # Addresses the browser uses, for the web page's Monitoring view
+      GRAFANA_URL: http://localhost:3000
+      JAEGER_URL: http://localhost:16686
+      PROMETHEUS_URL: http://localhost:9090
     ports:
       - "8001:8001"
     depends_on:
@@ -55,6 +59,7 @@ services:
     environment:
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_SECURITY_ALLOW_EMBEDDING: "true" # shown inside the web page's Monitoring view (local only)
     volumes:
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro

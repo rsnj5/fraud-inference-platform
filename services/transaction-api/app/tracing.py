@@ -3,6 +3,16 @@ import os
 from fastapi import FastAPI
 
 
+def current_trace_id() -> str | None:
+    """Hex ID of the trace the current request belongs to, or None when tracing is off."""
+    try:
+        from opentelemetry import trace
+    except ImportError:
+        return None
+    ctx = trace.get_current_span().get_span_context()
+    return format(ctx.trace_id, "032x") if ctx.is_valid else None
+
+
 def setup_tracing(app: FastAPI, service: str) -> None:
     """Enable OpenTelemetry only when an OTLP endpoint is configured."""
     if not os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT"):
