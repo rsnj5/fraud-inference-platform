@@ -26,6 +26,7 @@ make smoke       # end-to-end check incl. cache hit
 make load N=1000 # generate traffic for the dashboards
 ```
 
+- Web page: http://localhost:8001/. Enter a transaction and see APPROVE / REVIEW / DECLINE, the fraud score and recent checks. Its **Monitoring** view (http://localhost:8001/#monitoring) shows the Grafana dashboard and the Jaeger traces in the same page, and every check links to its own trace. The tool addresses come from `GRAFANA_URL`, `JAEGER_URL` and `PROMETHEUS_URL` on the transaction API; where they're unset (Kubernetes) the view says so. It's one self-contained file (`services/transaction-api/app/static/index.html`) served by the transaction API, so it deploys wherever the API does
 - API: http://localhost:8001/docs
 - Grafana: http://localhost:3000, dashboard "Fraud Inference Platform". Panels: throughput, p95 latency, 5xx rate, availability, success rate, cache hit ratio, decisions/s, model scoring p95
 - Prometheus: http://localhost:9090 (alert rules in `monitoring/prometheus/alerts.yml`)
