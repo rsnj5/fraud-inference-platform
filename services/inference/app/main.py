@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 
 from app.cache import PredictionCache
 from app.metrics import CACHE_REQUESTS, PREDICTIONS, SCORE_LATENCY, setup_metrics
-from app.model_loader import ModelBundle, load_bundle
+from app.model_loader import ModelBundle, load_bundle, load_samples
 from app.schemas import Prediction, Transaction
 from app.tracing import setup_tracing
 
@@ -15,6 +15,7 @@ from app.tracing import setup_tracing
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.bundle = load_bundle()
+    app.state.samples = load_samples()
     app.state.cache = PredictionCache(os.getenv("REDIS_URL"))
     yield
     app.state.bundle = None
@@ -49,6 +50,15 @@ def health():
 def ready():
     bundle = get_bundle()
     return {"status": "ready", "model_version": bundle.version}
+
+
+@app.get("/samples", include_in_schema=False)
+def samples():
+    """Held-out test transactions for the demo page's presets."""
+    data = getattr(app.state, "samples", None)
+    if not data:
+        raise HTTPException(status_code=404, detail="No demo samples for this model")
+    return {"model_version": get_bundle().version, **data}
 
 
 @app.post("/predict", response_model=Prediction)

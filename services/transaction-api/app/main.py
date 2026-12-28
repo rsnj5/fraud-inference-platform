@@ -75,6 +75,17 @@ def ui_config():
     return {key: url.rstrip("/") for key, url in MONITORING_URLS.items() if url}
 
 
+@app.get("/ui/samples", include_in_schema=False)
+async def ui_samples():
+    """Preset transactions for the page, from the inference service's held-out test set."""
+    try:
+        r = await app.state.http.get("/samples")
+        r.raise_for_status()
+    except httpx.HTTPError:
+        raise HTTPException(status_code=404, detail="No demo samples available")
+    return r.json()
+
+
 @app.get("/health")
 def health():
     return {"status": "ok"}

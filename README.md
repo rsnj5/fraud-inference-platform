@@ -106,7 +106,24 @@ scripts/                   smoke test, load generator, deploy script, dashboard 
 .github/workflows/         CI and deployment pipelines
 ```
 
+## Model
+
+Trained on the [Credit Card Fraud Detection](https://www.kaggle.com/datasets/mlg-ulb/creditcardfraud) dataset (ULB Machine Learning Group): 284,807 European card transactions from September 2013, of which 492 (0.17%) are fraud. `V1`–`V28` are PCA components released in place of the original, confidential features. The data isn't in this repository: download `creditcard.csv` from Kaggle into `ml/data/`, then run `make train`. Without it, training falls back to synthetic data with the same columns. CI uses that synthetic data.
+
+Results on a stratified 20% hold-out (56,962 transactions, 98 of them fraud):
+
+| Metric | Value |
+|---|---|
+| ROC-AUC | 0.961 |
+| PR-AUC (average precision) | 0.713 |
+| Decision threshold (maximises F1) | 0.967 |
+| Fraud caught (recall) | 77 of 98 (79%) |
+| Precision of DECLINE | 83% (16 false alarms among 56,864 genuine transactions) |
+
+PR-AUC is the honest measure here: with 0.17% fraud, a model that approves everything is already 99.8% "accurate".
+
+Training also saves 40 genuine and 40 fraudulent transactions from the hold-out set (`ml/models/demo_samples.json`, not committed). The demo page's Typical and Suspicious buttons use them, so the presets are real transactions the model never saw. Of the 40 frauds, 30 are declined, 5 go to review and 5 are approved.
+
 ## Notes
 
-- The model is trained on synthetic data unless the Kaggle dataset is supplied, so the scores show the pipeline working, not real-world accuracy.
 - Jaeger keeps traces in memory only.

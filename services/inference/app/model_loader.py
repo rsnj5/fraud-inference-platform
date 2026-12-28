@@ -25,10 +25,20 @@ class ModelBundle:
         return float(self.model.predict_proba(row)[0][1])
 
 
+def model_dir() -> Path:
+    return Path(os.getenv("MODEL_DIR", DEFAULT_MODEL_DIR))
+
+
+def load_samples() -> dict | None:
+    """Demo transactions written by ml/train.py next to the model, if present."""
+    path = model_dir() / "demo_samples.json"
+    return json.loads(path.read_text()) if path.exists() else None
+
+
 def load_bundle() -> ModelBundle:
-    model_dir = Path(os.getenv("MODEL_DIR", DEFAULT_MODEL_DIR))
-    meta = json.loads((model_dir / "model_meta.json").read_text())
-    model = joblib.load(model_dir / "fraud_model.joblib")
+    model_dir_ = model_dir()
+    meta = json.loads((model_dir_ / "model_meta.json").read_text())
+    model = joblib.load(model_dir_ / "fraud_model.joblib")
     return ModelBundle(
         model=model,
         features=meta["features"],

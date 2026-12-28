@@ -165,7 +165,7 @@
         <p class="hint" style="margin:8px 0 0">
           V1–V28 are anonymised features that the card network derives from the payment.
           A real checkout computes them server-side; here you can view or edit them.
-          <button type="button" class="link" id="shuffle">New random values</button>
+          <button type="button" class="link" id="shuffle">Another example</button>
         </p>
         <div class="field" style="margin:12px 0 0">
           <label for="time">Time <span class="hint">(seconds since the start of the data window)</span></label>
@@ -203,11 +203,24 @@
   // Feature shifts that separate fraud in the training data (ml/train.py).
   const FRAUD_SHIFT = {1: -2.5, 3: 2.0, 4: 1.5, 9: -2.0, 10: -2.5, 11: 2.0, 13: -3.0, 16: -2.0};
   const REVIEW_AT = 0.3;
-  const HINTS = {
+  // Used when the model ships no demo samples (older model folders).
+  const GENERATED_HINTS = {
     typical: "Features drawn from normal cardholder behaviour.",
     suspicious: "Features shifted the way fraudulent payments were in training. The values are random, so most are declined but a few slip through, as with any real model.",
-    custom: "You have edited the model features by hand.",
   };
+  const SOURCE_NAME = {kaggle: "the real card data", synthetic: "the synthetic training data"};
+  const hint = (kind) => {
+    if (kind === "custom") return "You have edited the model features by hand.";
+    if (!samples?.[kind]?.length) return GENERATED_HINTS[kind];
+    const from = SOURCE_NAME[samples.source] || "the data";
+    return kind === "typical"
+      ? `A genuine transaction from ${from}, held out from training.`
+      : `A fraudulent transaction from ${from} that the model never saw in training. ` +
+        "Most are declined, but some slip through, as with any real model.";
+  };
+  // Real held-out transactions from the inference service (GET /ui/samples), or null.
+  let samples = null;
+  const lastPick = {};
   const EXPLAIN = {
     APPROVE: "The fraud score is low. The payment can go ahead.",
     REVIEW: "The score is elevated. Hold the payment for a person to check.",
@@ -239,6 +252,19 @@
   featureInputs.forEach((el) => el.addEventListener("input", () => setProfile("custom", false)));
 
   function fillFeatures(kind) {
+    const pool = samples?.[kind];
+    if (pool?.length) {
+      // A different transaction from last time, when there is more than one.
+      let i;
+      do i = Math.floor(Math.random() * pool.length);
+      while (pool.length > 1 && i === lastPick[kind]);
+      lastPick[kind] = i;
+      const s = pool[i];
+      featureInputs.forEach((el, j) => { el.value = s.v[j]; });
+      $("time").value = s.time;
+      $("amount").value = s.amount.toFixed(2);
+      return;
+    }
     featureInputs.forEach((el, i) => {
       const shift = kind === "suspicious" ? (FRAUD_SHIFT[i + 1] || 0) : 0;
       const spread = kind === "suspicious" ? 1.4 : 1;
@@ -251,7 +277,7 @@
     profile = kind;
     document.querySelectorAll("[data-profile]").forEach((b) =>
       b.setAttribute("aria-pressed", String(b.dataset.profile === kind)));
-    $("profile-hint").textContent = HINTS[kind];
+    $("profile-hint").textContent = hint(kind);
     if (regenerate && kind !== "custom") fillFeatures(kind);
   }
 
@@ -428,6 +454,12 @@
   });
 
   setProfile("typical");
+  // Swap in real held-out transactions once they arrive, unless the user has started editing.
+  fetch("ui/samples").then((r) => (r.ok ? r.json() : null)).catch(() => null).then((s) => {
+    if (!s?.typical?.length || !s?.suspicious?.length) return;
+    samples = s;
+    if (profile !== "custom") setProfile(profile);
+  });
 })();
 </script>
 </body>

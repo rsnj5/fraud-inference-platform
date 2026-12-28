@@ -1,5 +1,5 @@
 {
-  "model_version": "1.0.0",
+  "model_version": "2.0.0",
   "features": [
     "Time",
     "V1",
@@ -32,7 +32,7 @@
     "V28",
     "Amount"
   ],
-  "threshold": 0.8937901778078804,
-  "roc_auc": 0.984,
-  "pr_auc": 0.9087
+  "threshold": 0.96705996320813,
+  "roc_auc": 0.9614,
+  "pr_auc": 0.7131
 }
