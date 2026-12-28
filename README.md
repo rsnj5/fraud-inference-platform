@@ -4,7 +4,7 @@ Real-time credit-card fraud scoring built as two FastAPI microservices. It uses 
 
 ![Fraud check page](docs/images/demo-page.png)
 
-*The demo page simulates a checkout's fraud check. No money moves and no card details are entered. Pick a typical or suspicious card pattern and see the decision, the fraud score, the response time and a link to the request's trace.*
+*The demo page simulates a checkout's fraud check. No money moves and no card details are entered. Pick a typical or suspicious card pattern, each a real transaction the model never saw in training, and see the decision, the fraud score, the response time and a link to the request's trace.*
 
 ## How it works
 
