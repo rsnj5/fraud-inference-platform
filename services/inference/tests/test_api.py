@@ -66,3 +66,20 @@ def test_metrics_endpoint(client):
     assert "http_requests_total" in body
     assert "inference_cache_requests_total" in body
     assert "model_scoring_seconds" in body
+
+
+def test_samples_404_when_model_has_none(client):
+    assert client.get("/samples").status_code == 404
+
+
+def test_samples_served_with_model_version(client):
+    from app.main import app
+
+    sample = {"time": 1.0, "amount": 2.0, "v": [0.0] * 28}
+    app.state.samples = {"source": "synthetic", "typical": [sample], "suspicious": [sample]}
+    try:
+        body = client.get("/samples").json()
+    finally:
+        app.state.samples = None
+    assert body["model_version"] == "test"
+    assert body["typical"] == [sample] and body["suspicious"] == [sample]

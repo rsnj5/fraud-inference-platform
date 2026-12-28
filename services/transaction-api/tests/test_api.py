@@ -102,3 +102,25 @@ def test_not_ready_when_inference_is_down():
     with TestClient(app) as c:
         app.state.http = failing_inference()
         assert c.get("/ready").status_code == 503
+
+
+def test_ui_samples_passes_through_inference_samples():
+    samples = {"model_version": "2.0.0", "source": "kaggle", "typical": [], "suspicious": []}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/samples"
+        return httpx.Response(200, json=samples)
+
+    with TestClient(app) as c:
+        app.state.http = httpx.AsyncClient(base_url="http://x", transport=httpx.MockTransport(handler))
+        r = c.get("/ui/samples")
+    assert r.status_code == 200 and r.json() == samples
+
+
+def test_ui_samples_404_when_inference_has_none():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(404, json={"detail": "none"})
+
+    with TestClient(app) as c:
+        app.state.http = httpx.AsyncClient(base_url="http://x", transport=httpx.MockTransport(handler))
+        assert c.get("/ui/samples").status_code == 404
