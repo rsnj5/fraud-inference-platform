@@ -18,6 +18,7 @@ class ModelBundle:
     model: object
     features: list[str]
     threshold: float
+    review_threshold: float
     version: str
 
     def score(self, time: float, amount: float, v: list[float]) -> float:
@@ -43,5 +44,6 @@ def load_bundle() -> ModelBundle:
         model=model,
         features=meta["features"],
         threshold=meta["threshold"],
+        review_threshold=meta["review_threshold"],
         version=meta["model_version"],
     )

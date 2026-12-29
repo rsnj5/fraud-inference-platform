@@ -18,7 +18,8 @@ def client(tmp_path_factory):
     y = (X["V1"] + rng.normal(size=500) > 1.5).astype(int)
     joblib.dump(HistGradientBoostingClassifier(max_iter=20).fit(X, y), d / "fraud_model.joblib")
     (d / "model_meta.json").write_text(
-        json.dumps({"model_version": "test", "features": FEATURES, "threshold": 0.5})
+        json.dumps({"model_version": "test", "features": FEATURES,
+                    "threshold": 0.5, "review_threshold": 0.1})
     )
 
     import os

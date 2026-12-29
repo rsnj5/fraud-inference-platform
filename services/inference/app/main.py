@@ -83,6 +83,7 @@ def predict(txn: Transaction):
         fraud_probability=round(prob, 6),
         is_fraud=is_fraud,
         threshold=bundle.threshold,
+        review_threshold=bundle.review_threshold,
         model_version=bundle.version,
         cached=cached,
     )

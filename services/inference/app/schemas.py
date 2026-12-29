@@ -24,5 +24,6 @@ class Prediction(BaseModel):
     fraud_probability: float
     is_fraud: bool
     threshold: float
+    review_threshold: float
     model_version: str
     cached: bool = False

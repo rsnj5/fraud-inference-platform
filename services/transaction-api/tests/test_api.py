@@ -5,11 +5,10 @@ from fastapi.testclient import TestClient
 from app.main import app
 
 
-def fake_inference(is_fraud: bool, prob: float):
+def fake_inference(is_fraud: bool, prob: float, **extra):
+    body = {"fraud_probability": prob, "is_fraud": is_fraud, "threshold": 0.9, "cached": False}
     def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(
-            200, json={"fraud_probability": prob, "is_fraud": is_fraud, "cached": False}
-        )
+        return httpx.Response(200, json=body | extra)
     return httpx.AsyncClient(base_url="http://x", transport=httpx.MockTransport(handler))
 
 
@@ -26,6 +25,18 @@ def test_decisions(is_fraud, prob, expected):
         r = c.post("/transactions", json=BODY)
     assert r.status_code == 200
     assert r.json()["decision"] == expected
+
+
+@pytest.mark.parametrize(
+    "prob,review_at,expected",
+    [(0.02, 0.02, "REVIEW"), (0.019, 0.02, "APPROVE"), (0.35, 0.4, "APPROVE")],
+)
+def test_review_cutoff_comes_from_the_model(prob, review_at, expected):
+    with TestClient(app) as c:
+        app.state.http = fake_inference(False, prob, review_threshold=review_at)
+        body = c.post("/transactions", json=BODY).json()
+    assert body["decision"] == expected
+    assert (body["review_threshold"], body["decline_threshold"]) == (review_at, 0.9)
 
 
 def test_rejects_bad_payload():
