@@ -23,6 +23,7 @@ def test_predict(client):
     body = r.json()
     assert 0.0 <= body["fraud_probability"] <= 1.0
     assert isinstance(body["is_fraud"], bool)
+    assert (body["review_threshold"], body["threshold"]) == (0.1, 0.5)
 
 
 def test_predict_rejects_wrong_feature_count(client):

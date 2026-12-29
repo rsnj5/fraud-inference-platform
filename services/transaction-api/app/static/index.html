@@ -85,7 +85,8 @@
   .explain { margin: 10px 0 18px; color: var(--muted); }
   .meter { position: relative; height: 10px; border-radius: 5px; background: var(--border); margin: 8px 0 4px; }
   .meter-fill { position: absolute; inset: 0 auto 0 0; border-radius: 5px; background: var(--text); }
-  .meter-mark { position: absolute; top: -4px; bottom: -4px; left: 30%; width: 2px; background: var(--review); }
+  .meter-mark { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--review); }
+  .meter-mark.decline { background: var(--decline); }
   .scale { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; }
   dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 18px 0 0; }
   dt { color: var(--muted); }
@@ -202,7 +203,6 @@
 (() => {
   // Feature shifts that separate fraud in the training data (ml/train.py).
   const FRAUD_SHIFT = {1: -2.5, 3: 2.0, 4: 1.5, 9: -2.0, 10: -2.5, 11: 2.0, 13: -3.0, 16: -2.0};
-  const REVIEW_AT = 0.3;
   // Used when the model ships no demo samples (older model folders).
   const GENERATED_HINTS = {
     typical: "Features drawn from normal cardholder behaviour.",
@@ -322,15 +322,18 @@
 
   function renderResult(res, body, ms, traceId) {
     const pct = res.fraud_probability * 100;
+    // The cutoffs ship with the model, so they come back with each decision.
+    const review = +(res.review_threshold * 100).toFixed(1), decline = +(res.decline_threshold * 100).toFixed(1);
     $("result").innerHTML = `
       <span class="decision ${res.decision}">${res.decision}</span>
       <p class="explain">${EXPLAIN[res.decision]}</p>
       <div><strong>Fraud score ${pct.toFixed(2)}%</strong></div>
-      <div class="meter" role="img" aria-label="Fraud score ${pct.toFixed(2)} percent; review starts at 30 percent">
+      <div class="meter" role="img" aria-label="Fraud score ${pct.toFixed(2)} percent; review starts at ${review} percent, decline at ${decline} percent">
         <div class="meter-fill" style="width:${Math.min(100, pct)}%"></div>
-        <div class="meter-mark" title="Review starts at 30%"></div>
+        <div class="meter-mark" style="left:${review}%" title="Review starts at ${review}%"></div>
+        <div class="meter-mark decline" style="left:${decline}%" title="Decline starts at ${decline}%"></div>
       </div>
-      <div class="scale"><span>0%</span><span style="margin-left:22%">Review from 30%</span><span>100%</span></div>
+      <div class="scale"><span>0%</span><span>Review from ${review}% · Decline from ${decline}%</span><span>100%</span></div>
       <dl>
         <dt>Amount</dt><dd>${amountFmt.format(body.amount)}</dd>
         <dt>Transaction ID</dt><dd><code>${res.transaction_id}</code></dd>

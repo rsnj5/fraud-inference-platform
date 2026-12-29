@@ -15,6 +15,8 @@ from app.tracing import current_trace_id, setup_tracing
 
 INFERENCE_URL = os.getenv("INFERENCE_URL", "http://localhost:8000")
 MAX_AMOUNT = 1_000_000
+# Only for an inference service that doesn't send its model's own review threshold yet.
+DEFAULT_REVIEW_THRESHOLD = 0.3
 # The fraud-check web page: one self-contained file, read once at startup.
 INDEX_HTML = (Path(__file__).parent / "static" / "index.html").read_text()
 # Browser-facing addresses of the monitoring tools, for the page's Monitoring view.
@@ -43,6 +45,8 @@ class Decision(BaseModel):
     decision: str  # APPROVE | REVIEW | DECLINE
     fraud_probability: float
     cached: bool
+    review_threshold: float
+    decline_threshold: float
 
 
 @asynccontextmanager
@@ -115,11 +119,14 @@ async def submit(txn: TransactionIn, response: Response):
     pred = r.json()
 
     p = pred["fraud_probability"]
-    decision = "DECLINE" if pred["is_fraud"] else "REVIEW" if p >= 0.3 else "APPROVE"
+    review_at = pred.get("review_threshold", DEFAULT_REVIEW_THRESHOLD)
+    decision = "DECLINE" if pred["is_fraud"] else "REVIEW" if p >= review_at else "APPROVE"
     DECISIONS.labels(decision).inc()
     return Decision(
         transaction_id=txn_id,
         decision=decision,
         fraud_probability=p,
         cached=pred.get("cached", False),
+        review_threshold=review_at,
+        decline_threshold=pred["threshold"],
     )

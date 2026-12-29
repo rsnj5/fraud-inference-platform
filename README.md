@@ -4,7 +4,7 @@ Real-time credit-card fraud scoring built as two FastAPI microservices. It uses 
 
 ![Fraud check page](docs/images/demo-page.png)
 
-*The demo page simulates a checkout's fraud check. No money moves and no card details are entered. Pick a typical or suspicious card pattern and see the decision, the fraud score, the response time and a link to the request's trace.*
+*The demo page simulates a checkout's fraud check. No money moves and no card details are entered. Pick a typical or suspicious card pattern, each a real transaction the model never saw in training, and see the decision, the fraud score, the response time and a link to the request's trace.*
 
 ## How it works
 
@@ -18,9 +18,9 @@ browser / client ──► transaction-api ──► inference ──► Redis (
 
 | Component | What it does |
 |---|---|
-| `services/transaction-api` | The front door. It serves the demo page and `POST /transactions`, assigns each transaction an ID, calls the inference service over HTTP (found by DNS name), and turns the probability into `APPROVE`, `REVIEW` (30% or more) or `DECLINE` (the model's threshold or above) |
+| `services/transaction-api` | The front door. It serves the demo page and `POST /transactions`, assigns each transaction an ID, calls the inference service over HTTP (found by DNS name), and turns the probability into `APPROVE`, `REVIEW` or `DECLINE`, using the two cutoffs that ship with the model |
 | `services/inference` | Loads the trained model and scores a transaction in a few milliseconds. Results are cached in Redis, keyed on the model version plus a hash of the features. If Redis is down, it keeps scoring without the cache (fail open). Endpoints: `/health`, `/ready`, `/predict` and `/metrics` |
-| `ml/train.py` | Trains a `HistGradientBoostingClassifier`. It uses the Kaggle credit-card fraud dataset if `ml/data/creditcard.csv` exists, otherwise synthetic data with the same schema (`Time`, `Amount`, `V1`–`V28`). It picks the decision threshold that maximises F1 |
+| `ml/train.py` | Trains a `HistGradientBoostingClassifier`. It uses the Kaggle credit-card fraud dataset if `ml/data/creditcard.csv` exists, otherwise synthetic data with the same schema (`Time`, `Amount`, `V1`–`V28`). It picks the decline and review cutoffs by cross-validation on the training data |
 
 ## Run locally
 
@@ -114,15 +114,36 @@ Results on a stratified 20% hold-out (56,962 transactions, 98 of them fraud):
 
 | Metric | Value |
 |---|---|
-| ROC-AUC | 0.961 |
-| PR-AUC (average precision) | 0.713 |
-| Decision threshold (maximises F1) | 0.967 |
-| Fraud caught (recall) | 77 of 98 (79%) |
-| Precision of DECLINE | 83% (16 false alarms among 56,864 genuine transactions) |
+| PR-AUC (average precision) | 0.869 (0.834 in 5-fold cross-validation on the training set) |
+| Fraud declined (recall) | 77 of 98 (79%) |
+| Precision of DECLINE | 92% (7 false alarms) |
+| False-positive rate | 0.012% (7 of 56,864 genuine transactions) |
+| Sent to REVIEW | 117, of which 9 are fraud |
+| Fraud declined or reviewed | 86 of 98 (88%) |
+| ROC-AUC | 0.973 |
 
-PR-AUC is the honest measure here: with 0.17% fraud, a model that approves everything is already 99.8% "accurate".
+PR-AUC, precision and recall matter most here. With 0.17% fraud, a model that approves everything is already 99.8% "accurate", and ROC-AUC can look high despite many false alarms. With only 98 frauds in the hold-out, each one moves recall by a full point, so expect results to vary by a few points on another split.
 
-Training also saves 40 genuine and 40 fraudulent transactions from the hold-out set (`ml/models/demo_samples.json`, not committed). The demo page's Typical and Suspicious buttons use them, so the presets are real transactions the model never saw. Of the 40 frauds, 30 are declined, 5 go to review and 5 are approved.
+Both cutoffs come from 5-fold cross-validation on the training set, so the hold-out plays no part in choosing them:
+
+- **DECLINE from 33.3%**, the score that maximises F1.
+- **REVIEW from 1.7%**, the lowest score at which at least half of all flagged transactions (reviewed or declined) are fraud.
+
+Training also saves 40 genuine and 40 fraudulent transactions from the hold-out set (`ml/models/demo_samples.json`, not committed). The demo page's Typical and Suspicious buttons use them, so the presets are real transactions the model never saw. Of the 40 frauds, 28 are declined, 5 go to review and 7 are approved.
+
+## Performance
+
+Measured with `python scripts/bench.py` on a 12-core laptop: 8 concurrent clients, one container per service, tracing off, and the load generator on the same machine. Each figure is the median of 6 to 8 runs of 3 seconds, with the range in brackets.
+
+| Setup | Throughput (req/s) | p95 latency (ms) |
+|---|---|---|
+| No Redis: every request is scored | 106 (70–117) | 87 (77–134) |
+| Redis, all cache hits | 327 (257–369) | 33 (29–48) |
+| Redis, all cache misses | 94 (62–108) | 112 (86–154) |
+
+Going from 8 to 32 clients added latency, not throughput, so these figures are close to the limit of a single replica on this machine.
+
+The cache only helps when an identical transaction is scored again within 5 minutes, such as a client retry. New transactions are always misses, and they pay slightly more for the extra Redis round trips.
 
 ## Notes
 
