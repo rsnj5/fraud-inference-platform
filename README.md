@@ -98,7 +98,7 @@ Every pull request and push to `main`:
 ```
 services/inference/        scoring service + tests
 services/transaction-api/  decision API, demo page + tests
-ml/                        training script and trained model
+ml/                        training and model comparison scripts, trained model
 monitoring/                Prometheus config, alert rules, Grafana dashboard
 k8s/                       Kustomize base, components, overlays
 terraform/                 infrastructure as code (validated in CI)
@@ -128,6 +128,21 @@ Both cutoffs come from 5-fold cross-validation on the training set, so the hold-
 
 - **DECLINE from 33.3%**, the score that maximises F1.
 - **REVIEW from 1.7%**, the lowest score at which at least half of all flagged transactions (reviewed or declined) are fraud.
+
+### Why gradient boosting
+
+`python ml/compare_models.py` compares it with a simpler and a more complex model, and with another tree ensemble. Each one gets the same 5 folds of the training set, and the hold-out isn't used:
+
+| Model | PR-AUC | Precision | Recall | False alarms | Time per score |
+|---|---|---|---|---|---|
+| Logistic Regression | 0.760 | 80% | 77% | 73 | 0.7 ms |
+| Neural network (64, 32) | 0.804 | 87% | 78% | 45 | 0.8 ms |
+| **Gradient boosting (used)** | **0.834** | **94%** | **78%** | **19** | **2.2 ms** |
+| Extra Trees | 0.847 | 91% | 78% | 30 | 5.4 ms |
+
+Gradient boosting beats Logistic Regression on all 5 folds and the neural network on 4 of 5. Extra Trees has a slightly higher PR-AUC but takes more than twice as long per score. The alternatives were not tuned, so a tuned one might close the gap. Precision, recall and false alarms are at each model's F1-maximising threshold, chosen on the same cross-validated scores, so compare them with each other and not with the hold-out results above.
+
+### Demo samples
 
 Training also saves 40 genuine and 40 fraudulent transactions from the hold-out set (`ml/models/demo_samples.json`, not committed). The demo page's Typical and Suspicious buttons use them, so the presets are real transactions the model never saw. Of the 40 frauds, 28 are declined, 5 go to review and 7 are approved.
 
