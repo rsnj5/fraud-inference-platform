@@ -61,6 +61,19 @@ def load_data() -> pd.DataFrame:
     return make_synthetic()
 
 
+def build_model() -> HistGradientBoostingClassifier:
+    # Regularised and without class weights: cross-validated PR-AUC on the training set was
+    # 0.83, against 0.75 for the default tree size with class_weight="balanced".
+    return HistGradientBoostingClassifier(
+        max_iter=200,
+        learning_rate=0.05,
+        max_leaf_nodes=15,
+        min_samples_leaf=50,
+        l2_regularization=10,
+        random_state=SEED,
+    )
+
+
 def best_threshold(y_true, scores) -> float:
     """Threshold that maximises F1 on the precision-recall curve."""
     precision, recall, thresholds = precision_recall_curve(y_true, scores)
@@ -110,16 +123,7 @@ def main():
         X, y, test_size=0.2, stratify=y, random_state=SEED
     )
 
-    # Regularised and without class weights: cross-validated PR-AUC on the training set was
-    # 0.83, against 0.75 for the default tree size with class_weight="balanced".
-    model = HistGradientBoostingClassifier(
-        max_iter=200,
-        learning_rate=0.05,
-        max_leaf_nodes=15,
-        min_samples_leaf=50,
-        l2_regularization=10,
-        random_state=SEED,
-    )
+    model = build_model()
     # Pick the thresholds from cross-validated scores on the training set. Picking them on the
     # test set would make the precision and recall measured there look better than they are.
     folds = StratifiedKFold(5, shuffle=True, random_state=SEED)
